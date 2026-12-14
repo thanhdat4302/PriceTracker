@@ -1,0 +1,63 @@
+﻿@model IEnumerable<PriceTracker.Models.Product>
+
+@{
+    ViewData["Title"] = "Товары и цены";
+}
+
+<h2>Сравнение цен на товары</h2>
+
+<div class="d-flex justify-content-between mb-3">
+    <a asp-action="Create" class="btn btn-primary">Добавить товар</a>
+
+    <!-- Nút thu thập giá thủ công (Yêu cầu 2) -->
+    <form asp-action="CollectPrices" method="post" style="display:inline;">
+        <button type="submit" class="btn btn-warning">Собрать цены сейчас</button>
+    </form>
+</div>
+
+<table class="table table-bordered table-striped">
+    <thead class="table-dark">
+        <tr>
+            <th>Товар</th>
+            <th>Ссылки в магазинах</th>
+            <th>Минимальная цена</th>
+            <th>Магазин с мин. ценой</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var product in Model)
+        {
+            var allHistories = product.ProductLinks.SelectMany(pl => pl.PriceHistories).ToList();
+            var minHistory = allHistories.OrderBy(h => h.Price).FirstOrDefault();
+
+            <tr>
+                <td>@product.Name</td>
+                <td>
+                    <ul>
+                        @foreach (var link in product.ProductLinks)
+                        {
+                            <li>@link.StoreName: <a href="@link.Url" target="_blank">Ссылка</a></li>
+                        }
+                    </ul>
+                    <a asp-action="AddLink" asp-route-productId="@product.Id" class="btn btn-sm btn-outline-secondary">+ Добавить ссылку</a>
+                </td>
+                <td>
+                    @if (minHistory != null)
+                    {
+                        <strong>@minHistory.Price руб.</strong>
+                    }
+                    else
+                    {
+                        <span>Нет данных</span>
+                    }
+                </td>
+                <td>
+                    @if (minHistory != null)
+                    {
+                        @minHistory.ProductLink.StoreName
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

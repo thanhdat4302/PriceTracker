@@ -1,0 +1,23 @@
+﻿@model PriceTracker.Models.ProductLink
+
+@{
+    ViewData["Title"] = "Добавить ссылку";
+}
+
+<h2>Добавить ссылку на товар: @ViewBag.ProductName</h2>
+
+<form asp-action="AddLink" method="post">
+    <!-- Sửa dòng này: dùng name thay vì asp-for để đảm bảo giá trị được gửi -->
+    <input type="hidden" name="ProductId" value="@ViewBag.ProductId" />
+
+    <div class="mb-3">
+        <label>Название магазина:</label>
+        <input asp-for="StoreName" class="form-control" placeholder="Например: Смеситель96" required />
+    </div>
+    <div class="mb-3">
+        <label>URL страницы товара:</label>
+        <input asp-for="Url" class="form-control" placeholder="https://..." required />
+    </div>
+    <button type="submit" class="btn btn-success">Добавить</button>
+    <a asp-action="Index" class="btn btn-secondary">Отмена</a>
+</form>
