@@ -24,40 +24,48 @@ namespace PriceTracker.Services
             {
                 try
                 {
-                    using (var scope = _serviceProvider.CreateScope())
+                    using var scope = _serviceProvider.CreateScope();
+                    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var scraper = scope.ServiceProvider.GetRequiredService<PriceScraperService>();
+
+                    var links = await context.ProductLinks
+                        .Include(l => l.Product)
+                        .ToListAsync(stoppingToken);
+
+                    string logPath = Path.Combine(Directory.GetCurrentDirectory(), "scraper_logs.txt");
+
+                    foreach (var link in links)
                     {
-                        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                        var scraper = scope.ServiceProvider.GetRequiredService<PriceScraperService>();
+                        var (price, error) = await scraper.ScrapePriceAsync(
+                            link.Url, link.StoreName, link.Product?.Name ?? "");
 
-                        var links = await context.ProductLinks.ToListAsync(stoppingToken);
-                        string logPath = Path.Combine(Directory.GetCurrentDirectory(), "scraper_logs.txt");
-
-                        foreach (var link in links)
+                        if (price.HasValue && error == null)
                         {
-                            var price = await scraper.ScrapePriceAsync(link.Url);
-                            if (price.HasValue)
+                            context.PriceHistories.Add(new PriceHistory
                             {
-                                context.PriceHistories.Add(new PriceHistory
-                                {
-                                    ProductLinkId = link.Id,
-                                    Price = price.Value,
-                                    CollectedAt = DateTime.Now
-                                });
-                                System.IO.File.AppendAllText(logPath,
-                                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] АВТО-СБОР | Магазин: {link.StoreName} | Цена: {price.Value} руб.\n");
-                            }
+                                ProductLinkId = link.Id,
+                                Price = price.Value,
+                                CollectedAt = DateTime.Now
+                            });
+                            LogHelper.Write(logPath,
+                                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] АВТО-СБОР | Магазин: {link.StoreName} | Цена: {price.Value} руб.");
                         }
-                        await context.SaveChangesAsync(stoppingToken);
+                        else
+                        {
+                            LogHelper.Write(logPath,
+                                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] АВТО-ОШИБКА | Магазин: {link.StoreName} | Причина: {error}");
+                        }
                     }
+
+                    await context.SaveChangesAsync(stoppingToken);
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Ошибка в фоновой службе сбора цен");
                 }
 
-                // Chạy mỗi 1 giờ (có thể đổi thành TimeSpan.FromMinutes(1) để test)
                 await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
             }
         }
     }
-}   
+}

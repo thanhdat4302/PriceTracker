@@ -40,7 +40,7 @@ namespace PriceTracker.Controllers
         {
             if (ModelState.IsValid)
             {
-                _context.Add(product);
+                _context.Products.Add(product);
                 await _context.SaveChangesAsync();
                 return RedirectToAction(nameof(Index));
             }
@@ -57,14 +57,13 @@ namespace PriceTracker.Controllers
             ViewBag.ProductId = productId;
             return View(new ProductLink { ProductId = productId });
         }
+
         // POST: /Products/AddLink
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddLink(ProductLink link)
         {
-            // Bỏ qua kiểm tra đối tượng Product vì nó được nạp từ DB, không gửi từ form
             ModelState.Remove("Product");
-
             if (ModelState.IsValid)
             {
                 _context.ProductLinks.Add(link);
@@ -78,44 +77,43 @@ namespace PriceTracker.Controllers
         [HttpPost]
         public async Task<IActionResult> CollectPrices()
         {
-            var links = await _context.ProductLinks.ToListAsync();
-            string logPath = Path.Combine(Directory.GetCurrentDirectory(), "scraper_logs.txt");
+            var links = await _context.ProductLinks
+                .Include(l => l.Product)
+                .ToListAsync();
 
-            int successCount = 0;
-            int failCount = 0;
+            string logPath = Path.Combine(Directory.GetCurrentDirectory(), "scraper_logs.txt");
+            int success = 0, fail = 0;
 
             foreach (var link in links)
             {
-                var price = await _scraper.ScrapePriceAsync(link.Url);
+                var (price, error) = await _scraper.ScrapePriceAsync(
+                    link.Url, link.StoreName, link.Product?.Name ?? "");
 
-                if (price.HasValue)
+                if (price.HasValue && error == null)
                 {
-                    var history = new PriceHistory
+                    _context.PriceHistories.Add(new PriceHistory
                     {
                         ProductLinkId = link.Id,
                         Price = price.Value,
                         CollectedAt = DateTime.Now
-                    };
-                    _context.PriceHistories.Add(history);
-                    successCount++;
-
-                    System.IO.File.AppendAllText(logPath,
-                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] УСПЕХ | Магазин: {link.StoreName} | URL: {link.Url} | Цена: {price.Value} руб.\n");
+                    });
+                    success++;
+                    LogHelper.Write(logPath,
+                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] УСПЕХ | Магазин: {link.StoreName} | Товар: {link.Product?.Name} | Цена: {price.Value} руб.");
                 }
                 else
                 {
-                    failCount++;
-                    System.IO.File.AppendAllText(logPath,
-                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ОШИБКА | Магазин: {link.StoreName} | URL: {link.Url} | Не удалось получить цену.\n");
+                    fail++;
+                    LogHelper.Write(logPath,
+                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ОШИБКА | Магазин: {link.StoreName} | Товар: {link.Product?.Name} | URL: {link.Url} | Причина: {error}");
                 }
             }
 
             await _context.SaveChangesAsync();
+            LogHelper.Write(logPath,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ЗАВЕРШЕНО | Успешно: {success} | Ошибок: {fail}");
 
-            System.IO.File.AppendAllText(logPath,
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ЗАВЕРШЕНО | Успешно: {successCount} | Ошибок: {failCount}\n");
-
-            TempData["Message"] = $"Сбор цен завершен! Успешно: {successCount}, Ошибок: {failCount}";
+            TempData["Message"] = $"Сбор цен завершен! Успешно: {success}, Ошибок: {fail}";
             return RedirectToAction(nameof(Index));
         }
     }

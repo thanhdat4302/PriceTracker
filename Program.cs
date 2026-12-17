@@ -14,8 +14,6 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Đăng ký Service cào giá
 builder.Services.AddScoped<PriceScraperService>();
 
-// Đăng ký Background Service tự động chạy theo lịch
-builder.Services.AddHostedService<PriceCollectorBackgroundService>();
 
 var app = builder.Build();
 

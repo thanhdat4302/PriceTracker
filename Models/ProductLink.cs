@@ -13,7 +13,6 @@ namespace PriceTracker.Models
         public string StoreName { get; set; }
         public string Url { get; set; }
 
-        // Bổ sung dòng này để liên kết với lịch sử giá
         public List<PriceHistory> PriceHistories { get; set; } = new List<PriceHistory>();
     }
 }
